@@ -55,9 +55,11 @@ async function requestAdminJson<T>(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const json = (await res.json().catch(() => null)) as
-    (T & { ok?: boolean; error?: { message?: string } }) | null;
+    (T & { ok?: boolean; error?: { message?: string; messageAr?: string } }) | null;
   if (!res.ok) {
-    throw new Error(json?.error?.message || `فشلت العملية (${res.status}).`);
+    throw new Error(
+      json?.error?.messageAr || json?.error?.message || `فشلت العملية (${res.status}).`,
+    );
   }
   return json as T;
 }
@@ -104,9 +106,11 @@ export const adminApi = {
     });
     if (!res.ok) {
       const errJson = (await res.json().catch(() => null)) as {
-        error?: { message?: string };
+        error?: { message?: string; messageAr?: string };
       } | null;
-      throw new Error(errJson?.error?.message || 'تعذر تحميل صورة إثبات الدفع.');
+      throw new Error(
+        errJson?.error?.messageAr || errJson?.error?.message || 'تعذر تحميل صورة إثبات الدفع.',
+      );
     }
     const blob = await res.blob();
     return URL.createObjectURL(blob);
@@ -134,10 +138,12 @@ export const adminApi = {
       ok?: boolean;
       fileId?: string;
       proxyUrl?: string;
-      error?: { message?: string };
+      error?: { message?: string; messageAr?: string };
     } | null;
     if (!res.ok || !json?.fileId || !json?.proxyUrl) {
-      throw new Error(json?.error?.message || 'فشل رفع الصورة إلى Google Drive.');
+      throw new Error(
+        json?.error?.messageAr || json?.error?.message || 'فشل رفع الصورة إلى Google Drive.',
+      );
     }
     return { fileId: json.fileId, proxyUrl: json.proxyUrl };
   },

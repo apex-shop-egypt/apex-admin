@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+*service-account*.json
+*.pem
+.DS_Store
+Thumbs.db
