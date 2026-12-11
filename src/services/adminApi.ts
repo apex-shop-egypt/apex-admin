@@ -1,0 +1,241 @@
+import { getAdminFirebaseClients } from '@/services/firebase/client';
+import type {
+  AdminCategory,
+  AdminCoupon,
+  AdminOffer,
+  AdminOrder,
+  AdminPrivateSettings,
+  AdminProduct,
+  AdminPublicSettings,
+  OrderStatus,
+} from '@/types/admin';
+
+export function getAdminApiBaseUrl(): string {
+  return (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
+}
+
+export function resolveAdminMediaUrl(rawUrl?: string | null): string {
+  const url = (rawUrl ?? '').trim();
+  if (!url) return '';
+  if (url.startsWith('/api/v1/media/')) {
+    const base = getAdminApiBaseUrl();
+    return base ? `${base}${url}` : url;
+  }
+  return url;
+}
+
+async function getAdminAuthHeaders(): Promise<Record<string, string>> {
+  const { auth } = getAdminFirebaseClients();
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('انتهت جلسة الدخول — يرجى إعادة تسجيل الدخول كمدير.');
+  }
+  const token = await user.getIdToken();
+  return {
+    Authorization: `Bearer ${token}`,
+  };
+}
+
+async function requestAdminJson<T>(
+  path: string,
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  body?: unknown,
+): Promise<T> {
+  const baseUrl = getAdminApiBaseUrl();
+  if (!baseUrl) {
+    throw new Error('لم يتم ضبط رابط الخادم الخلفي (VITE_API_BASE_URL).');
+  }
+  const headers = await getAdminAuthHeaders();
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const json = (await res.json().catch(() => null)) as
+    (T & { ok?: boolean; error?: { message?: string } }) | null;
+  if (!res.ok) {
+    throw new Error(json?.error?.message || `فشلت العملية (${res.status}).`);
+  }
+  return json as T;
+}
+
+export const adminApi = {
+  confirmOrder: (orderId: string, internalNotes?: string) =>
+    requestAdminJson<{ ok: boolean; order: AdminOrder }>(
+      `/api/v1/admin/orders/${orderId}/confirm`,
+      'POST',
+      { internalNotes },
+    ),
+
+  rejectOrder: (orderId: string, rejectionReason: string, internalNotes?: string) =>
+    requestAdminJson<{ ok: boolean; order: AdminOrder }>(
+      `/api/v1/admin/orders/${orderId}/reject`,
+      'POST',
+      { rejectionReason, internalNotes },
+    ),
+
+  updateOrderStatus: (
+    orderId: string,
+    payload: {
+      toStatus: Extract<OrderStatus, 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'>;
+      note?: string;
+      carrier?: string;
+      trackingNumber?: string;
+    },
+  ) =>
+    requestAdminJson<{ ok: boolean; order: AdminOrder }>(
+      `/api/v1/admin/orders/${orderId}/status`,
+      'PATCH',
+      payload,
+    ),
+
+  fetchPaymentProofBlobUrl: async (orderId: string): Promise<string> => {
+    const baseUrl = getAdminApiBaseUrl();
+    if (!baseUrl) {
+      throw new Error('لم يتم ضبط رابط الخادم الخلفي (VITE_API_BASE_URL).');
+    }
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(`${baseUrl}/api/v1/admin/orders/${orderId}/payment-proof`, {
+      method: 'GET',
+      headers,
+    });
+    if (!res.ok) {
+      const errJson = (await res.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      throw new Error(errJson?.error?.message || 'تعذر تحميل صورة إثبات الدفع.');
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+
+  uploadCatalogMedia: async (
+    file: File,
+    targetFolder: 'PRODUCTS' | 'BANNERS' = 'PRODUCTS',
+  ): Promise<{ fileId: string; proxyUrl: string }> => {
+    const baseUrl = getAdminApiBaseUrl();
+    if (!baseUrl) {
+      throw new Error('لم يتم ضبط رابط الخادم الخلفي (VITE_API_BASE_URL).');
+    }
+    const headers = await getAdminAuthHeaders();
+    const form = new FormData();
+    form.append('file', file);
+    form.append('targetFolder', targetFolder);
+
+    const res = await fetch(`${baseUrl}/api/v1/admin/media/upload`, {
+      method: 'POST',
+      headers,
+      body: form,
+    });
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      fileId?: string;
+      proxyUrl?: string;
+      error?: { message?: string };
+    } | null;
+    if (!res.ok || !json?.fileId || !json?.proxyUrl) {
+      throw new Error(json?.error?.message || 'فشل رفع الصورة إلى Google Drive.');
+    }
+    return { fileId: json.fileId, proxyUrl: json.proxyUrl };
+  },
+
+  createProduct: (
+    payload: Omit<
+      AdminProduct,
+      | 'priceEgp'
+      | 'discountPercentage'
+      | 'activeOfferId'
+      | 'reservedQuantity'
+      | 'soldCount'
+      | 'createdAt'
+      | 'updatedAt'
+      | 'productId'
+    > & { productId?: string },
+  ) =>
+    requestAdminJson<{ ok: boolean; product: AdminProduct }>(
+      '/api/v1/admin/products',
+      'POST',
+      payload,
+    ),
+
+  updateProduct: (productId: string, payload: Partial<AdminProduct>) =>
+    requestAdminJson<{ ok: boolean; product: AdminProduct }>(
+      `/api/v1/admin/products/${productId}`,
+      'PUT',
+      payload,
+    ),
+
+  toggleProductArchive: (productId: string) =>
+    requestAdminJson<{ ok: boolean; product: AdminProduct }>(
+      `/api/v1/admin/products/${productId}/archive`,
+      'PATCH',
+    ),
+
+  createCategory: (payload: Omit<AdminCategory, 'categoryId'> & { categoryId?: string }) =>
+    requestAdminJson<{ ok: boolean; category: AdminCategory }>(
+      '/api/v1/admin/categories',
+      'POST',
+      payload,
+    ),
+
+  createOffer: (
+    payload: Omit<AdminOffer, 'offerId' | 'discountPercentage' | 'savingsEgp'> & {
+      offerId?: string;
+    },
+  ) =>
+    requestAdminJson<{ ok: boolean; offer: AdminOffer }>('/api/v1/admin/offers', 'POST', payload),
+
+  updateOffer: (offerId: string, payload: Partial<AdminOffer>) =>
+    requestAdminJson<{ ok: boolean; offer: AdminOffer }>(
+      `/api/v1/admin/offers/${offerId}`,
+      'PUT',
+      payload,
+    ),
+
+  deleteOffer: (offerId: string) =>
+    requestAdminJson<{ ok: boolean }>(`/api/v1/admin/offers/${offerId}`, 'DELETE'),
+
+  adjustInventory: (productId: string, delta: number, note: string) =>
+    requestAdminJson<{ ok: boolean; product: AdminProduct }>(
+      '/api/v1/admin/inventory/adjust',
+      'POST',
+      { productId, delta, note },
+    ),
+
+  createCoupon: (payload: Omit<AdminCoupon, 'couponId' | 'usedCount'>) =>
+    requestAdminJson<{ ok: boolean; coupon: AdminCoupon }>(
+      '/api/v1/admin/coupons',
+      'POST',
+      payload,
+    ),
+
+  updateCoupon: (code: string, payload: Omit<AdminCoupon, 'couponId' | 'usedCount'>) =>
+    requestAdminJson<{ ok: boolean; coupon: AdminCoupon }>(
+      `/api/v1/admin/coupons/${encodeURIComponent(code)}`,
+      'PUT',
+      payload,
+    ),
+
+  deleteCoupon: (code: string) =>
+    requestAdminJson<{ ok: boolean }>(
+      `/api/v1/admin/coupons/${encodeURIComponent(code)}`,
+      'DELETE',
+    ),
+
+  savePublicSettings: (payload: Omit<AdminPublicSettings, 'currency'>) =>
+    requestAdminJson<{ ok: boolean; settings: AdminPublicSettings }>(
+      '/api/v1/admin/settings/public',
+      'PUT',
+      payload,
+    ),
+
+  savePrivateSettings: (payload: AdminPrivateSettings) =>
+    requestAdminJson<{ ok: boolean; settings: AdminPrivateSettings }>(
+      '/api/v1/admin/settings/private',
+      'PUT',
+      payload,
+    ),
+};
