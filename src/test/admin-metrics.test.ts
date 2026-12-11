@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resolveAdminMediaUrl } from '@/services/adminApi';
 import type { AdminOrder } from '@/types/admin';
 import {
   buildDailySeriesFromOrders,
@@ -156,5 +157,17 @@ describe('Admin Metrics, Date Filters & COD vs Electronic Accounting', () => {
         now,
       ).map((o) => o.orderId),
     ).toEqual(['nov']);
+  });
+
+  it('resolves admin product campaign paths, API proxy paths, and Google Drive URLs cleanly', () => {
+    expect(resolveAdminMediaUrl('/campaign/prod-creatine-podium.png')).toBe(
+      '/campaign/prod-creatine-podium.png',
+    );
+    expect(resolveAdminMediaUrl('/api/v1/media/driveFileId999')).toMatch(
+      /\/api\/v1\/media\/driveFileId999$/,
+    );
+    expect(resolveAdminMediaUrl('https://drive.google.com/file/d/driveFileId888/view')).toMatch(
+      /\/api\/v1\/media\/driveFileId888$/,
+    );
   });
 });

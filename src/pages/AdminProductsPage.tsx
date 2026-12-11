@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Archive, Edit3, Plus, Star, Trash2, Upload, X } from 'lucide-react';
+import { Archive, Edit3, Images, Plus, Star, Trash2, Upload, X } from 'lucide-react';
 import { useAdminData } from '@/contexts/AdminDataContext';
-import { adminApi, resolveAdminMediaUrl } from '@/services/adminApi';
+import { ADMIN_MEDIA_FALLBACK_SVG, adminApi, resolveAdminMediaUrl } from '@/services/adminApi';
 import type { AdminProduct, ProductImage } from '@/types/admin';
 import { formatEgp } from '@/utils/format';
 
@@ -190,93 +190,110 @@ export function AdminProductsPage() {
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {snapshot.products.map((p) => (
-          <article
-            key={p.productId}
-            className="rounded-[22px] border border-border-hairline bg-white p-5 flex gap-4 items-start"
-          >
-            <img
-              src={
-                resolveAdminMediaUrl(p.images[0]?.url) ||
-                'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
-              }
-              alt={p.nameAr}
-              className="h-24 w-24 shrink-0 rounded-2xl bg-bg-commerce object-cover"
-            />
-            <div className="flex-1 space-y-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-semibold text-ink-primary">{p.nameAr}</h3>
-                {p.isFeatured ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                    <Star className="h-3 w-3" /> مميز
+        {snapshot.products.map((p) => {
+          const primaryImg = p.images.find((img) => img.isPrimary) ?? p.images[0];
+          const thumbSrc = resolveAdminMediaUrl(primaryImg?.url) || ADMIN_MEDIA_FALLBACK_SVG;
+          return (
+            <article
+              key={p.productId}
+              className="rounded-[22px] border border-border-hairline bg-white p-5 flex gap-4 items-start"
+            >
+              <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-border-hairline bg-bg-commerce">
+                <img
+                  src={thumbSrc}
+                  alt={p.nameAr}
+                  loading="lazy"
+                  onError={(e) => {
+                    if (e.currentTarget.src !== ADMIN_MEDIA_FALLBACK_SVG) {
+                      e.currentTarget.src = ADMIN_MEDIA_FALLBACK_SVG;
+                    }
+                  }}
+                  className="h-full w-full object-cover"
+                />
+                {p.images.length > 1 ? (
+                  <span className="absolute bottom-1.5 start-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    <Images className="h-2.5 w-2.5" />
+                    {p.images.length}
                   </span>
                 ) : null}
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    p.isActive
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-neutral-200 text-neutral-700'
-                  }`}
-                >
-                  {p.isActive ? 'نشط' : 'مؤرشف'}
-                </span>
               </div>
-              <p className="text-ink-secondary line-clamp-2">{p.shortDescriptionAr}</p>
-              <div className="flex flex-wrap items-center gap-3 font-medium">
-                <span>السعر: {formatEgp(p.priceEgp)}</span>
-                <span>المتاح: {p.stockQuantity}</span>
-                <span>محجوز: {p.reservedQuantity}</span>
+              <div className="flex-1 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-semibold text-ink-primary">{p.nameAr}</h3>
+                  {p.isFeatured ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                      <Star className="h-3 w-3" /> مميز
+                    </span>
+                  ) : null}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      p.isActive
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-neutral-200 text-neutral-700'
+                    }`}
+                  >
+                    {p.isActive ? 'نشط' : 'مؤرشف'}
+                  </span>
+                </div>
+                <p className="text-ink-secondary line-clamp-2">{p.shortDescriptionAr}</p>
+                <div className="flex flex-wrap items-center gap-3 font-medium">
+                  <span>السعر: {formatEgp(p.priceEgp)}</span>
+                  <span>المتاح: {p.stockQuantity}</span>
+                  <span>محجوز: {p.reservedQuantity}</span>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(p)}
+                    className="inline-flex items-center gap-1 rounded-full border border-border-hairline px-3 py-1 hover:bg-bg-commerce cursor-pointer"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" /> تعديل
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void adminApi
+                        .toggleProductArchive(p.productId)
+                        .then(() => refreshData())
+                        .then(() =>
+                          setNotice({ ok: true, msg: 'تم تحديث حالة تفعيل المنتج بنجاح.' }),
+                        )
+                        .catch((err) =>
+                          setNotice({ ok: false, msg: err instanceof Error ? err.message : 'خطأ' }),
+                        );
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-border-hairline px-3 py-1 hover:bg-bg-commerce cursor-pointer"
+                  >
+                    <Archive className="h-3.5 w-3.5" /> {p.isActive ? 'أرشفة' : 'تفعيل'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!window.confirm(`هل تريد حذف المنتج "${p.nameAr}" نهائياً من النظام؟`)) {
+                        return;
+                      }
+                      void adminApi
+                        .deleteProduct(p.productId)
+                        .then(() => refreshData())
+                        .then(() =>
+                          setNotice({ ok: true, msg: `تم حذف المنتج "${p.nameAr}" نهائياً.` }),
+                        )
+                        .catch((err) =>
+                          setNotice({
+                            ok: false,
+                            msg: err instanceof Error ? err.message : 'تعذر الحذف',
+                          }),
+                        );
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-red-200 px-3 py-1 text-red-700 hover:bg-red-50 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> حذف نهائي
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => openEditModal(p)}
-                  className="inline-flex items-center gap-1 rounded-full border border-border-hairline px-3 py-1 hover:bg-bg-commerce cursor-pointer"
-                >
-                  <Edit3 className="h-3.5 w-3.5" /> تعديل
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void adminApi
-                      .toggleProductArchive(p.productId)
-                      .then(() => refreshData())
-                      .then(() => setNotice({ ok: true, msg: 'تم تحديث حالة تفعيل المنتج بنجاح.' }))
-                      .catch((err) =>
-                        setNotice({ ok: false, msg: err instanceof Error ? err.message : 'خطأ' }),
-                      );
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full border border-border-hairline px-3 py-1 hover:bg-bg-commerce cursor-pointer"
-                >
-                  <Archive className="h-3.5 w-3.5" /> {p.isActive ? 'أرشفة' : 'تفعيل'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!window.confirm(`هل تريد حذف المنتج "${p.nameAr}" نهائياً من النظام؟`)) {
-                      return;
-                    }
-                    void adminApi
-                      .deleteProduct(p.productId)
-                      .then(() => refreshData())
-                      .then(() =>
-                        setNotice({ ok: true, msg: `تم حذف المنتج "${p.nameAr}" نهائياً.` }),
-                      )
-                      .catch((err) =>
-                        setNotice({
-                          ok: false,
-                          msg: err instanceof Error ? err.message : 'تعذر الحذف',
-                        }),
-                      );
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full border border-red-200 px-3 py-1 text-red-700 hover:bg-red-50 cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> حذف نهائي
-                </button>
-              </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
 
       {modalOpen ? (

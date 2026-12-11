@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Edit3, Plus, Trash2, Upload, X } from 'lucide-react';
 import { useAdminData } from '@/contexts/AdminDataContext';
-import { adminApi, resolveAdminMediaUrl } from '@/services/adminApi';
+import { ADMIN_MEDIA_FALLBACK_SVG, adminApi, resolveAdminMediaUrl } from '@/services/adminApi';
 import type { AdminOffer } from '@/types/admin';
 import { formatEgp } from '@/utils/format';
 
@@ -153,59 +153,77 @@ export function AdminOffersPage() {
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {snapshot.offers.map((off) => (
-          <div
-            key={off.offerId}
-            className="rounded-[22px] border border-border-hairline bg-white p-5 space-y-3 text-xs"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold text-ink-primary">{off.titleAr}</h3>
-                <p className="text-ink-secondary mt-1">{off.descriptionAr}</p>
+        {snapshot.offers.map((off) => {
+          const thumbSrc = resolveAdminMediaUrl(off.imageUrl) || ADMIN_MEDIA_FALLBACK_SVG;
+          return (
+            <div
+              key={off.offerId}
+              className="rounded-[22px] border border-border-hairline bg-white p-5 space-y-3 text-xs"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <img
+                    src={thumbSrc}
+                    alt={off.titleAr}
+                    loading="lazy"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== ADMIN_MEDIA_FALLBACK_SVG) {
+                        e.currentTarget.src = ADMIN_MEDIA_FALLBACK_SVG;
+                      }
+                    }}
+                    className="h-16 w-16 shrink-0 rounded-xl border border-border-hairline bg-bg-commerce object-cover"
+                  />
+                  <div>
+                    <h3 className="text-base font-semibold text-ink-primary">{off.titleAr}</h3>
+                    <p className="text-ink-secondary mt-1">{off.descriptionAr}</p>
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                    off.isActive
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-neutral-200 text-neutral-700'
+                  }`}
+                >
+                  {off.isActive ? 'نشط' : 'متوقف'}
+                </span>
               </div>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                  off.isActive
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-neutral-200 text-neutral-700'
-                }`}
-              >
-                {off.isActive ? 'نشط' : 'متوقف'}
-              </span>
+              <div className="flex flex-wrap items-center gap-3 font-medium">
+                <span>السعر المخفّض: {formatEgp(off.discountedPriceEgp)}</span>
+                <span className="line-through text-ink-muted">
+                  {formatEgp(off.originalPriceEgp)}
+                </span>
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
+                  خصم {off.discountPercentage}%
+                </span>
+              </div>
+              <div className="flex gap-2 pt-2 border-t border-border-hairline">
+                <button
+                  type="button"
+                  onClick={() => openEdit(off)}
+                  className="inline-flex items-center gap-1 rounded-full border border-border-hairline px-3 py-1 cursor-pointer"
+                >
+                  <Edit3 className="h-3.5 w-3.5" /> تعديل
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void adminApi
+                      .deleteOffer(off.offerId)
+                      .then(() => refreshData())
+                      .then(() => setNotice({ ok: true, msg: 'تم حذف العرض بنجاح.' }))
+                      .catch((err) =>
+                        setNotice({ ok: false, msg: err instanceof Error ? err.message : 'خطأ' }),
+                      );
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-red-200 text-red-700 px-3 py-1 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> حذف
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-3 font-medium">
-              <span>السعر المخفّض: {formatEgp(off.discountedPriceEgp)}</span>
-              <span className="line-through text-ink-muted">{formatEgp(off.originalPriceEgp)}</span>
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
-                خصم {off.discountPercentage}%
-              </span>
-            </div>
-            <div className="flex gap-2 pt-2 border-t border-border-hairline">
-              <button
-                type="button"
-                onClick={() => openEdit(off)}
-                className="inline-flex items-center gap-1 rounded-full border border-border-hairline px-3 py-1 cursor-pointer"
-              >
-                <Edit3 className="h-3.5 w-3.5" /> تعديل
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void adminApi
-                    .deleteOffer(off.offerId)
-                    .then(() => refreshData())
-                    .then(() => setNotice({ ok: true, msg: 'تم حذف العرض بنجاح.' }))
-                    .catch((err) =>
-                      setNotice({ ok: false, msg: err instanceof Error ? err.message : 'خطأ' }),
-                    );
-                }}
-                className="inline-flex items-center gap-1 rounded-full border border-red-200 text-red-700 px-3 py-1 cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" /> حذف
-              </button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {modalOpen ? (

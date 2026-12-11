@@ -21,8 +21,29 @@ export function resolveAdminMediaUrl(rawUrl?: string | null): string {
     const base = getAdminApiBaseUrl();
     return base ? `${base}${url}` : url;
   }
+  const driveFileMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{8,})/);
+  if (driveFileMatch?.[1]) {
+    const base = getAdminApiBaseUrl();
+    return base
+      ? `${base}/api/v1/media/${driveFileMatch[1]}`
+      : `/api/v1/media/${driveFileMatch[1]}`;
+  }
+  const driveIdMatch = url.match(/drive\.google\.com\/(?:open|uc)\?[^#]*id=([a-zA-Z0-9_-]{8,})/);
+  if (driveIdMatch?.[1]) {
+    const base = getAdminApiBaseUrl();
+    return base ? `${base}/api/v1/media/${driveIdMatch[1]}` : `/api/v1/media/${driveIdMatch[1]}`;
+  }
+  if (url.startsWith('/') || /^https?:\/\//i.test(url) || url.startsWith('data:')) {
+    return encodeURI(url);
+  }
   return url;
 }
+
+export const ADMIN_MEDIA_FALLBACK_SVG =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#EFEAE2"/><path d="M80 42L108 104H92L80 76L68 104H52L80 42Z" fill="#B8862D"/><text x="80" y="132" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="600" fill="#5D564E">APEX</text></svg>',
+  );
 
 async function getAdminAuthHeaders(): Promise<Record<string, string>> {
   const { auth } = getAdminFirebaseClients();
